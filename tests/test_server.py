@@ -373,3 +373,176 @@ async def test_시작할_때_그림_청소(monkeypatch):
     async with 수명(server.build(가짜_ENV)):
         assert pictures.load_meta(묵은) is None and not (bridge.BASE / "pictures" / 묵은).exists()
         assert pictures.load_meta(방금) is not None
+
+
+async def 진짜_앱(monkeypatch, tmp_path):
+    # 진짜로 띄울 때와 같은 인자로 만든 앱. 로그인 보관함은 진짜 집 폴더 대신 tmp_path 에 둔다
+    import fastmcp
+    monkeypatch.setattr(fastmcp.settings, "home", tmp_path / "fastmcp")
+    받은 = {}
+
+    async def 가짜_serve(self, sockets=None):
+        받은["app"] = self.config.app
+
+    monkeypatch.setattr(uvicorn.Server, "serve", 가짜_serve)
+    await server.build(가짜_ENV).run_async(show_banner=False, **server.run_args(가짜_ENV))
+    return 받은["app"]
+
+
+async def test_등록_창구는_닫혀_있다(monkeypatch, tmp_path):
+    # 클로드는 등록 창구를 쓰지 않는다. 로그인 없이 영원히 남는 기록을 쓰던 길이라 닫는다
+    app = await 진짜_앱(monkeypatch, tmp_path)
+    async with app.router.lifespan_context(app):
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app),
+                                      base_url="https://bridge.example.com", headers={"Host": "bridge.example.com"}) as c:
+            r = await c.post("/register", json={"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+                                                "client_name": "A" * 1000})
+            assert r.status_code in (404, 405)
+            안내 = (await c.get("/.well-known/oauth-authorization-server")).json()
+            assert "registration_endpoint" not in 안내
+            assert 안내["client_id_metadata_document_supported"] is True  # 클로드가 들어오는 길은 그대로
+
+
+async def test_로그인_시작은_15분에_60번까지(monkeypatch, tmp_path):
+    app = await 진짜_앱(monkeypatch, tmp_path)
+    async with app.router.lifespan_context(app):
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app),
+                                      base_url="https://bridge.example.com", headers={"Host": "bridge.example.com"}) as c:
+            상태 = [(await c.get("/authorize")).status_code for _ in range(server.LOGIN_STARTS_PER_WINDOW)]
+            assert 429 not in 상태
+            assert (await c.get("/authorize")).status_code == 429
+            assert (await c.get("/consent", params={"txn_id": "x"})).status_code == 429
+            # 로그인 길목이 아닌 곳은 그대로
+            r = await c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+            assert r.status_code == 401
+
+
+async def test_로그인_길목의_큰_요청은_거절(monkeypatch, tmp_path):
+    app = await 진짜_앱(monkeypatch, tmp_path)
+    async with app.router.lifespan_context(app):
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app),
+                                      base_url="https://bridge.example.com", headers={"Host": "bridge.example.com"}) as c:
+            for 길 in ("/token", "/consent", "/authorize"):
+                r = await c.post(길, data={"state": "A" * (server.MAX_LOGIN_BODY + 1)})
+                assert r.status_code == 413, 길
+
+
+def 받은_것_모으는_앱():
+    받은 = []
+
+    async def app(scope, receive, send):
+        몸통 = b""
+        while True:
+            message = await receive()
+            몸통 += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        받은.append((scope["path"], 몸통))
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    return app, 받은
+
+
+async def 보내기(gate, path, 조각들, method="POST", headers=()):
+    상태 = []
+    남은 = list(조각들)
+
+    async def receive():
+        조각 = 남은.pop(0)
+        return {"type": "http.request", "body": 조각, "more_body": bool(남은)}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            상태.append(message["status"])
+
+    await gate({"type": "http", "method": method, "path": path, "headers": list(headers)}, receive, send)
+    return 상태[0]
+
+
+async def test_문지기는_길이를_안_적은_큰_몸통도_센다():
+    app, 받은 = 받은_것_모으는_앱()
+    gate = server.LoginGate(app)
+    조각 = b"A" * 1024
+    assert await 보내기(gate, "/token", [조각] * 65) == 413  # 길이 머리글 없이 흘려보낸 65KB
+    assert 받은 == []
+    assert await 보내기(gate, "/token", [조각] * 3) == 200
+    assert 받은 == [("/token", 조각 * 3)]  # 작은 몸통은 그대로 넘긴다
+    assert await 보내기(gate, "/token", [b""], headers=[(b"content-length", b"70000")]) == 413
+    assert await 보내기(gate, "/mcp", [조각] * 65) == 200  # 로그인 길목이 아니면 건드리지 않는다
+
+
+async def test_문지기는_15분이_지나면_다시_연다(monkeypatch):
+    app, _ = 받은_것_모으는_앱()
+    gate = server.LoginGate(app)
+    지금 = [1000.0]
+    monkeypatch.setattr(server.time, "monotonic", lambda: 지금[0])
+    for _ in range(server.LOGIN_STARTS_PER_WINDOW):
+        assert await 보내기(gate, "/authorize", [b""], method="GET") == 200
+    assert await 보내기(gate, "/authorize", [b""], method="GET") == 429
+    assert await 보내기(gate, "/consent", [b"a=1"]) == 200  # 동의 누르기(POST)는 새 기록을 만들지 않아 세지 않는다
+    지금[0] += server.LOGIN_WINDOW_S + 1
+    assert await 보내기(gate, "/authorize", [b""], method="GET") == 200
+
+
+def 로그인_부품(monkeypatch, tmp_path):
+    import fastmcp
+    monkeypatch.setattr(fastmcp.settings, "home", tmp_path / "fastmcp")
+    return server.build(가짜_ENV).auth
+
+
+async def 코드_넣기(auth, 코드):
+    from fastmcp.server.auth.oauth_proxy.models import ClientCode
+    await auth._code_store.put(key=코드, value=ClientCode(
+        code=코드, client_id="c", redirect_uri="https://claude.ai/api/mcp/auth_callback", code_challenge="x",
+        code_challenge_method="S256", scopes=[], idp_tokens={"access_token": "gho_가짜", "token_type": "bearer"},
+        expires_at=int(time.time()) + 300, created_at=time.time()), ttl=300)
+
+
+@pytest.mark.parametrize("claims", [{"sub": "87654321", "login": "someone-else"}, {"login": "owner"}, None])
+async def test_주인_아닌_계정은_로그인_마지막에_거절(monkeypatch, tmp_path, claims):
+    from fastmcp.server.auth.providers.github import GitHubProvider
+    from mcp.server.auth.provider import AuthorizationCode, TokenError
+    auth = 로그인_부품(monkeypatch, tmp_path)
+    불린 = []
+
+    async def 가짜_확인(token):
+        return None if claims is None else SimpleNamespace(claims=claims)
+
+    async def 가짜_교환(self, client, code):
+        불린.append(code.code)
+        return "토큰"
+
+    monkeypatch.setattr(auth._token_validator, "verify_token", 가짜_확인)
+    monkeypatch.setattr(GitHubProvider, "exchange_authorization_code", 가짜_교환)
+    await 코드_넣기(auth, "코드1")
+    코드 = AuthorizationCode(code="코드1", scopes=[], expires_at=time.time() + 300, client_id="c",
+                           code_challenge="x", redirect_uri="https://claude.ai/api/mcp/auth_callback",
+                           redirect_uri_provided_explicitly=True)
+    with pytest.raises(TokenError):
+        await auth.exchange_authorization_code(SimpleNamespace(client_id="c"), 코드)
+    assert 불린 == []  # 토큰 기록을 남기는 원래 교환까지 가지 않는다
+    assert await auth._code_store.get(key="코드1") is None  # 쓰인 코드는 지운다
+
+
+async def test_주인은_로그인_마지막을_통과(monkeypatch, tmp_path):
+    from fastmcp.server.auth.providers.github import GitHubProvider
+    from mcp.server.auth.provider import AuthorizationCode
+    auth = 로그인_부품(monkeypatch, tmp_path)
+    확인한_토큰 = []
+
+    async def 가짜_확인(token):
+        확인한_토큰.append(token)
+        return SimpleNamespace(claims=주인)
+
+    async def 가짜_교환(self, client, code):
+        return "토큰"
+
+    monkeypatch.setattr(auth._token_validator, "verify_token", 가짜_확인)
+    monkeypatch.setattr(GitHubProvider, "exchange_authorization_code", 가짜_교환)
+    await 코드_넣기(auth, "코드2")
+    코드 = AuthorizationCode(code="코드2", scopes=[], expires_at=time.time() + 300, client_id="c",
+                           code_challenge="x", redirect_uri="https://claude.ai/api/mcp/auth_callback",
+                           redirect_uri_provided_explicitly=True)
+    assert await auth.exchange_authorization_code(SimpleNamespace(client_id="c"), 코드) == "토큰"
+    assert 확인한_토큰 == ["gho_가짜"]
