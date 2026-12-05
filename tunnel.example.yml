@@ -1,7 +1,7 @@
-# 클라우드플레어 터널 설정 견본: 공개 주소로 온 요청을 맥 안의 커넥터(8766번 문)로 보낸다.
-# 이 파일을 tunnel.yml 로 복사한 뒤 세 군데를 자기 값으로 바꾼다. tunnel.yml 은 깃에 올리지 않는다.
-tunnel: 여기에-터널-번호
-credentials-file: /Users/여기에-사용자-이름/.cloudflared/여기에-터널-번호.json
+# Sample Cloudflare Tunnel config: sends requests for the public address to the connector on this Mac (port 8766).
+# Copy this file to tunnel.yml and replace the three placeholders with your own values. Don't commit tunnel.yml.
+tunnel: your-tunnel-id
+credentials-file: /Users/your-username/.cloudflared/your-tunnel-id.json
 ingress:
   - hostname: bridge.example.com
     service: http://127.0.0.1:8766

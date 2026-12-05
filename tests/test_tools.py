@@ -169,7 +169,7 @@ def test_기다림_시간():
 
 def test_config_example():
     data = json.loads((Path(__file__).parents[1] / "config.example.json").read_text(encoding="utf-8"))
-    assert data == {"reception": "local_여기에-접수-대화-번호", "folders": {}, "models": MODELS}
+    assert data == {"reception": "local_your-reception-session-id", "folders": {}, "models": MODELS}
 
 
 # ── 듣는 도구 ──────────────────────────────────────────

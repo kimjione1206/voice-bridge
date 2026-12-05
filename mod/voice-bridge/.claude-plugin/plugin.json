@@ -1,1 +1,1 @@
-{"name": "voice-bridge", "version": "0.1.0", "description": "음성 커넥터의 쪽지를 받아 넣고 차례 끝 요약을 남긴다"}
+{"name": "voice-bridge", "version": "0.1.0", "description": "Takes notes from the voice connector, enters them as prompts and leaves end-of-turn summaries"}

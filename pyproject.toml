@@ -1,7 +1,7 @@
 [project]
 name = "voice-bridge"
 version = "0.1.0"
-description = "음성 클로드가 맥의 클로드 코드 대화를 듣고 이어 쓰는 커넥터"
+description = "A connector that lets voice Claude hear and continue the Claude Code sessions on your Mac"
 requires-python = ">=3.12"
 dependencies = [
     "fastmcp>=4.2,<5",

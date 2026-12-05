@@ -1,1 +1,1 @@
-{"reception": "local_여기에-접수-대화-번호", "folders": {}, "models": {"fable": "claude-fable-5-2", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}}
+{"reception": "local_your-reception-session-id", "folders": {}, "models": {"fable": "claude-fable-5-2", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}}
