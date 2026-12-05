@@ -147,6 +147,11 @@ async def test_공개_주소만_받는다(monkeypatch):
     assert 상태 == {"bridge.example.com": 401, "127.0.0.1:8766": 401, "evil.example": 421}
 
 
+def test_접속_기록은_끈다():
+    # 요청마다 쓰는 접속 기록은 바깥에서 두드리는 만큼 .run/server.log 를 키운다
+    assert server.run_args(가짜_ENV)["uvicorn_config"] == {"access_log": False}
+
+
 def test_허용_호스트는_공개_주소의_호스트():
     assert server.run_args(가짜_ENV)["allowed_hosts"] == ["bridge.example.com"]
     다른 = dict(가짜_ENV, PUBLIC_URL="https://voice.example.org")

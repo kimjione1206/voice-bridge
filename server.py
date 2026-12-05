@@ -29,6 +29,8 @@ RUN_ARGS = {
     "host": "127.0.0.1",
     "port": PORT,
     "host_origin_protection": "auto",
+    # 요청마다 한 줄씩 쓰는 접속 기록을 끈다. 바깥 사람이 두드리는 만큼 .run/server.log 가 끝없이 커지고 일회용 로그인 코드도 남기 때문
+    "uvicorn_config": {"access_log": False},
 }
 필요한_이름 = ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "JWT_SIGNING_KEY", "PUBLIC_URL", "OWNER_GITHUB_ID")
 _PUBLIC_URL = re.compile(r"https://[A-Za-z0-9.-]+")  # 호스트 이름만(경로·물음표·끝의 / 없음)
