@@ -12,10 +12,34 @@ Talk to the Claude Code sessions on your Mac from the Claude mobile app's voice 
 
 ## 어떻게 움직이나
 
-```
-폰의 음성 모드 → 클로드의 커넥터 → 공개 주소(클라우드플레어 터널, 깃허브 로그인)
-  → 맥 안의 서버(127.0.0.1) → 자료 폴더의 쪽지 파일 → 각 대화 안에서 도는 모드
-  → 그 대화에 내 글로 들어감
+```mermaid
+flowchart TD
+    phone["폰 클로드 앱의 음성 모드"] -->|"말로 묻고 시킴"| conn["클로드의 커스텀 커넥터"]
+    conn --> tunnel["공개 주소<br/>(클라우드플레어 터널)"]
+    tunnel --> login["깃허브 로그인<br/>내 계정 번호만 통과"]
+    login --> server
+
+    subgraph mac["내 맥"]
+        server["Voice Bridge 서버<br/>(127.0.0.1에서만 열림)"]
+        inbox["쪽지함 (inbox 폴더)"]
+        outbox["우편함 (outbox 폴더)"]
+        mod["각 코드 대화 안의 모드<br/>2초마다 쪽지함 확인"]
+        session["코드 대화"]
+        reception["'음성 접수' 대화의 모드"]
+        sleeping["잠든 코드 대화"]
+        transcript["대화 기록 파일"]
+
+        server -->|"보낼 글, 멈추기를 쪽지로 남김"| inbox
+        inbox --> mod
+        mod -->|"대화가 쉬는 순간 내 글로 넣음"| session
+        session -->|"차례 끝 요약과 마지막 답"| outbox
+        outbox -->|"읽어서 말할 글로 조립"| server
+        server -.->|"깨우기 쪽지"| reception
+        reception -.->|"앱에 부탁해 깨움"| sleeping
+        server -.->|"최근 화면 그림 찾기"| transcript
+    end
+
+    server -->|"읽어 줄 글과 그림 주소"| phone
 ```
 
 서버는 클로드 앱 안으로 직접 들어가지 못합니다. 그래서 `~/.claude/voice-bridge/` 폴더에 쪽지 파일을 놓고, 모든 대화의 엔진에서 도는 모드가 2초마다 자기 쪽지함을 봅니다. 모드는 대화가 쉬는 순간 쪽지의 글을 사용자가 친 글로 넣고, 차례가 끝나면 요약과 마지막 답을 우편함에 남깁니다. 서버는 그 우편함을 읽어 음성이 읽을 글로 조립합니다.
