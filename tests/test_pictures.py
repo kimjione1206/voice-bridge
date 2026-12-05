@@ -1,8 +1,11 @@
 import base64
+import builtins
 import io
 import json
 import os
+import socket
 import stat
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -196,6 +199,43 @@ def test_그림이_아니면_None():
     assert pictures.normalize(b"") is None
     assert pictures.normalize("그림 아님".encode()) is None
     assert pictures.normalize(그림(빨강)[:60]) is None  # 잘린 그림
+
+
+def test_EPS_는_Ghostscript_로_그리지_않는다(monkeypatch):
+    # 기록 속 남의 PostScript 를 그림인 척 받아도 gs 를 부르지 않고 None. 프로그램 실행·접속·바깥 파일 열기가 한 번도 없어야 한다
+    eps = (b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n"
+           b"newpath 0 0 moveto 10 10 lineto stroke\n%%EOF\n")
+    with Image.open(io.BytesIO(eps)) as img:
+        assert img.format == "EPS"  # 막지 않으면 Pillow 가 gs 로 그리려 드는 입력
+    assert 색(pictures.normalize(그림(빨강, 형식="BMP"))) == "빨강"  # 다른 형식은 전처럼 연다
+    불린 = []
+
+    def 막기(이름):
+        def 가짜(*args, **kwargs):
+            불린.append(이름)
+            raise OSError(f"시험에서 막은 {이름}")
+        return 가짜
+
+    for 모듈, 이름 in [(subprocess, "Popen"), (subprocess, "check_call"), (subprocess, "run"), (os, "system"),
+                     (os, "posix_spawn"), (os, "posix_spawnp"), (os, "fork"),
+                     (socket.socket, "connect"), (socket, "create_connection"), (socket, "getaddrinfo")]:
+        monkeypatch.setattr(모듈, 이름, 막기(이름))
+    안 = Path(pictures.__file__).resolve().parent
+
+    def 파일_막기(이름, 진짜):
+        def 가짜(file, *args, **kwargs):
+            if not isinstance(file, int) and (str(file).startswith("file:")
+                                              or not Path(os.fsdecode(file)).resolve().is_relative_to(안)):
+                불린.append(f"{이름}({file})")
+                raise OSError(f"시험에서 막은 {이름}")
+            return 진짜(file, *args, **kwargs)
+        return 가짜
+
+    monkeypatch.setattr(builtins, "open", 파일_막기("open", builtins.open))
+    monkeypatch.setattr(io, "open", 파일_막기("io.open", io.open))
+    monkeypatch.setattr(os, "open", 파일_막기("os.open", os.open))
+    assert pictures.normalize(eps) is None
+    assert 불린 == []
 
 
 def test_transcript_path(tmp_path):

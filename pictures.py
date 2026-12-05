@@ -15,9 +15,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import EpsImagePlugin, Image, ImageOps
 
 import bridge
+
+# EPS 를 그리려면 Pillow 가 Ghostscript(gs) 를 실행한다. 기록 속 남의 PostScript 가 이 맥에서 돌지 않게 아예 끈다.
+# 그러면 EPS 는 열다가 OSError 가 나 normalize 가 None 을 돌려준다. 다른 형식은 전과 같이 연다
+EpsImagePlugin.gs_binary = False
 
 PUBLIC_URL = ""  # 서버가 시작할 때 .env 의 PUBLIC_URL 로 채운다
 TRANSCRIPTS_GLOB = os.path.expanduser("~/.claude/projects/*/{cli_id}.jsonl")
