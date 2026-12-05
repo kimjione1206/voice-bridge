@@ -1,0 +1,9 @@
+.env
+.run/
+.venv/
+config.json
+mod/voice-bridge/.claude-plugin/types/
+__pycache__/
+.pytest_cache/
+.superpowers/
+tunnel.yml

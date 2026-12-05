@@ -1,0 +1,21 @@
+[project]
+name = "voice-bridge"
+version = "0.1.0"
+description = "음성 클로드가 맥의 클로드 코드 대화를 듣고 이어 쓰는 커넥터"
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp>=4.2,<5",
+    "httpx2>=2.16.2",
+    "pillow>=13.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
